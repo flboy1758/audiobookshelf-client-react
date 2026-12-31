@@ -1,10 +1,14 @@
 import type { FoliateViewElement } from '@/components/ereader/foliate'
 import { usesPageBasedProgress } from '@/lib/ereader/ereaderEbook'
+import { READ_ALONG_ACTIVE_CLASS, READ_ALONG_BLOCK_CLASS } from '@/lib/ereader/readAlongController'
 import { buildFontScaleStyles, FONT_SCALE_BASE_STYLES, makeFontSizesScalable } from '@/lib/ereader/ereaderFontScale'
 
 export type EreaderTheme = 'dark' | 'light' | 'sepia'
 export type EreaderFont = 'serif' | 'sans-serif'
 export type EreaderSpread = 'none' | 'auto'
+
+/** RGB values, made see-through so the text stays readable in every theme */
+const READ_ALONG_HIGHLIGHT_RGB = '255, 200, 60'
 
 export interface EreaderSettings {
   theme: EreaderTheme
@@ -13,6 +17,7 @@ export interface EreaderSettings {
   lineSpacing: number
   textStroke: number
   spread: EreaderSpread
+  readAlongHighlight: boolean
 }
 
 export const DEFAULT_EREADER_SETTINGS: EreaderSettings = {
@@ -21,7 +26,8 @@ export const DEFAULT_EREADER_SETTINGS: EreaderSettings = {
   fontScale: 100,
   lineSpacing: 115,
   textStroke: 0,
-  spread: 'auto'
+  spread: 'auto',
+  readAlongHighlight: true
 }
 
 const STORAGE_KEY = 'ereaderSettings'
@@ -95,6 +101,27 @@ export const EREADER_THEME_SEARCH_INPUT: Record<EreaderTheme, EreaderSearchInput
   }
 }
 
+/**
+ * The background of inline text is as tall as the font, which is usually taller than the line, so the backgrounds of
+ * neighboring lines would overlap. This draws a band as tall as the line instead. Its edges fade over a pixel because
+ * lines can start between pixels, which would leave thin gaps.
+ */
+function buildReadAlongStyles(settings: EreaderSettings): string {
+  if (!settings.readAlongHighlight) return ''
+
+  const fill = `rgba(${READ_ALONG_HIGHLIGHT_RGB}, ${settings.theme === 'dark' ? 0.35 : 0.45})`
+  const edge = `rgba(${READ_ALONG_HIGHLIGHT_RGB}, 0)`
+  return `
+.${READ_ALONG_ACTIVE_CLASS} {
+  background: linear-gradient(${edge}, ${fill} 1px, ${fill} calc(100% - 1px), ${edge}) center / 100% calc(${settings.lineSpacing / 100}em + 1px) no-repeat !important;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.${READ_ALONG_ACTIVE_CLASS}.${READ_ALONG_BLOCK_CLASS} {
+  background: ${fill} !important;
+}`.trim()
+}
+
 /** User stylesheet injected into foliate section iframes (after the book's own CSS) */
 export function buildFoliateUserStyles(settings: EreaderSettings): string {
   const { background, color } = getThemeColors(settings.theme)
@@ -116,6 +143,7 @@ body {
   line-height: ${lineSpacing} !important;
   -webkit-text-stroke: ${textStroke}px ${color} !important;
 }
+${buildReadAlongStyles(settings)}
 a, a:link, a:visited {
   color: ${color} !important;
 }

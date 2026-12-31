@@ -2,18 +2,20 @@
 
 import EreaderSettingsModal from '@/components/ereader/EreaderSettingsModal'
 import EreaderTocDrawer from '@/components/ereader/EreaderTocDrawer'
-import type { FoliateSearchSection } from '@/components/ereader/foliate'
+import type { FoliateSearchSection, FoliateViewElement } from '@/components/ereader/foliate'
 import FoliateView, { type FoliateViewHandle } from '@/components/ereader/FoliateView'
 import LoadingIndicator from '@/components/ui/LoadingIndicator'
 import { useMediaContext } from '@/contexts/MediaContext'
 import { useGlobalToast } from '@/contexts/ToastContext'
 import { useEreaderSettings } from '@/hooks/useEreaderSettings'
+import { useReadAlong } from '@/hooks/useReadAlong'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import type { ComicPageInfo } from '@/lib/ereader/ereaderComicDownload'
 import { isComicFormat, usesPageBasedProgress } from '@/lib/ereader/ereaderEbook'
 import { FIXED_LAYOUT_ZOOM_MAX } from '@/lib/ereader/ereaderFixedLayoutZoom'
 import { EREADER_OPEN_ATTRIBUTE } from '@/lib/ereader/ereaderOpen'
 import { EREADER_THEME_SHELL_CLASS, supportsReflowableSettings } from '@/lib/ereader/ereaderSettings'
+import type { FetchEbook } from '@/lib/ereader/fetchEbook'
 import type { EreaderTocItem } from '@/lib/ereader/ereaderToc'
 import { mergeClasses } from '@/lib/merge-classes'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -28,6 +30,7 @@ interface EreaderOverlayProps {
   keepProgress?: boolean
   savedEbookLocation?: string | number
   savedEbookProgress?: number
+  fetchEbook?: FetchEbook
   onClose: () => void
 }
 
@@ -40,6 +43,7 @@ export default function EreaderOverlay({
   keepProgress = true,
   savedEbookLocation,
   savedEbookProgress,
+  fetchEbook,
   onClose
 }: EreaderOverlayProps) {
   const t = useTypeSafeTranslations()
@@ -57,6 +61,8 @@ export default function EreaderOverlay({
   const [zoomScale, setZoomScale] = useState<number | null>(null)
   const [comicPageInfo, setComicPageInfo] = useState<ComicPageInfo | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [foliateView, setFoliateView] = useState<FoliateViewElement | null>(null)
+  const readAlong = useReadAlong(libraryItemId, foliateView)
   const showSettingsRef = useRef(showSettings)
   const showTocRef = useRef(showToc)
   const foliateRef = useRef<FoliateViewHandle>(null)
@@ -211,6 +217,31 @@ export default function EreaderOverlay({
           </span>
         )}
         <div className="grow" />
+        {readAlong.isAvailable && (
+          <>
+            {readAlong.isActive && !readAlong.isFollowing && (
+              <button
+                type="button"
+                className="material-symbols text-2xl opacity-80 hover:opacity-100"
+                onClick={readAlong.follow}
+                aria-label={t('ButtonReturnToSpokenText')}
+                title={t('ButtonReturnToSpokenText')}
+              >
+                my_location
+              </button>
+            )}
+            <button
+              type="button"
+              className="material-symbols text-2xl opacity-80 hover:opacity-100 disabled:opacity-30"
+              disabled={readAlong.isStarting}
+              onClick={() => void readAlong.listenFromPage()}
+              aria-label={t('ButtonListenFromThisPage')}
+              title={t('ButtonListenFromThisPage')}
+            >
+              headphones
+            </button>
+          </>
+        )}
         {supportsFixedLayoutZoom && (
           <>
             <button
@@ -264,6 +295,8 @@ export default function EreaderOverlay({
             onClose={handleCloseRequest}
             onError={handleError}
             onLoading={setIsLoading}
+            onViewReady={setFoliateView}
+            fetchEbook={fetchEbook}
           />
           {isLoading && (
             <div className="absolute inset-0 z-50 flex items-center justify-center">
@@ -314,6 +347,7 @@ export default function EreaderOverlay({
         isOpen={showSettings}
         ebookFormat={ebookFormat}
         settings={settings}
+        isReadAlongAvailable={readAlong.isAvailable}
         onChange={updateSettings}
         onClose={() => setShowSettings(false)}
       />

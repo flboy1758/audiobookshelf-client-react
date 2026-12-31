@@ -14,6 +14,19 @@ export interface FoliateTocItem {
 
 export interface FoliateSection {
   id?: string
+  mediaOverlay?: { href: string } | null
+}
+
+/** Foliate's EPUB overlay player. Only used to read the sync (SMIL) files, because the audiobook player plays the audio. */
+export interface FoliateMediaOverlay {
+  loadXML: (href: string) => Promise<Document | null>
+}
+
+export interface FoliateRendererRelocateDetail {
+  /** 'page', 'snap' and 'scroll' come from turning pages, 'navigation' from goTo, 'anchor' from keeping the place after a resize */
+  reason?: string | null
+  range?: Range | null
+  index: number
 }
 
 export interface FoliateBook {
@@ -23,12 +36,14 @@ export interface FoliateBook {
   transformTarget?: EventTarget
   resolveCFI?: (cfi: string) => { index: number }
   resolveHref?: (href: string) => { index: number } | null
+  getMediaOverlay?: () => FoliateMediaOverlay
   destroy?: () => void
 }
 
 export interface FoliateRendererElement extends HTMLElement {
   setStyles?: (styles: string | [string, string]) => void
   getContents?: () => Array<{ doc?: Document | null; index?: number }>
+  goTo: (target: { index: number; anchor?: (doc: Document) => Element | number }) => Promise<void>
 }
 
 export interface FoliateSearchExcerpt {
@@ -69,6 +84,8 @@ export interface FoliateAnnotation {
 
 export interface FoliateViewElement extends HTMLElement {
   book?: FoliateBook
+  isFixedLayout?: boolean
+  lastLocation?: { range?: Range | null } | null
   open: (source: Blob | string | FoliateBook) => Promise<void>
   init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>
   goTo: (target: number | string) => Promise<{ index: number } | undefined>

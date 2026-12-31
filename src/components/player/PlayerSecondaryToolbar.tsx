@@ -3,17 +3,23 @@
 import ButtonBase from '@/components/ui/ButtonBase'
 import IconBtn from '@/components/ui/IconBtn'
 import Tooltip from '@/components/ui/Tooltip'
+import { useEreader } from '@/contexts/EreaderContext'
+import { useMediaContext } from '@/contexts/MediaContext'
 import { usePlayerShellLayout } from '@/hooks/usePlayerShellLayout'
+import { getEbookFormat } from '@/lib/ereader/ereaderEbook'
 import { mergeClasses } from '@/lib/merge-classes'
+import { isBookLibraryItem } from '@/types/api'
 import PlaybackRateWidget from './PlaybackRateWidget'
 import type { PlayerControlsState } from './usePlayerControlsState'
 import VolumeControl from './VolumeControl'
 
 const PLAYER_SECONDARY_TOOLBAR_CLASS = 'flex flex-nowrap items-center justify-center gap-2'
-const PLAYER_SECONDARY_TOOLBAR_FULLSCREEN_CLASS = 'max-lg:w-full max-lg:gap-1'
+const PLAYER_SECONDARY_TOOLBAR_FULLSCREEN_CLASS = 'max-lg:w-full max-lg:gap-1 max-[26rem]:gap-0'
+/* The buttons, and the tooltips around them, shrink a little on narrow phones, where a full set does not fit. */
 const PLAYER_SECONDARY_TOOLBAR_BUTTON_CLASS =
-  'max-lg:inline-flex max-lg:h-(--fs-toolbar) max-lg:min-h-(--fs-toolbar) max-lg:w-(--fs-toolbar) max-lg:min-w-(--fs-toolbar) max-lg:items-center max-lg:justify-center max-lg:p-0'
-const PLAYER_TOOLBAR_TOOLTIP_CLASS = 'max-lg:items-center max-lg:justify-center max-lg:leading-none'
+  'max-lg:inline-flex max-lg:h-(--fs-toolbar) max-lg:min-h-(--fs-toolbar) max-lg:min-w-0 max-lg:shrink max-lg:grow-0 max-lg:basis-(--fs-toolbar) max-lg:items-center max-lg:justify-center max-lg:p-0'
+const PLAYER_TOOLBAR_TOOLTIP_CLASS =
+  'max-lg:min-w-0 max-lg:shrink max-lg:grow-0 max-lg:basis-(--fs-toolbar) max-lg:items-center max-lg:justify-center max-lg:leading-none'
 
 interface PlayerSecondaryToolbarProps {
   controls: PlayerControlsState
@@ -26,6 +32,7 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
   const { isPlayerFullscreen, isLandscapeCompact } = usePlayerShellLayout()
   const {
     playerHandler,
+    streamLibraryItem,
     isPodcast,
     chapters,
     bookmarks,
@@ -38,6 +45,20 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
     setIsQueueModalOpen,
     setIsSettingsModalOpen
   } = controls
+
+  const { session: ereaderSession, openEreader, closeEreader } = useEreader()
+  const { setPlayerFullscreen } = useMediaContext()
+  const ebookFormat = isBookLibraryItem(streamLibraryItem) ? getEbookFormat(streamLibraryItem.media) : undefined
+  // Sessions with a file id show a supplementary ebook
+  const isReading = ereaderSession?.libraryItemId === streamLibraryItem.id && !ereaderSession.fileId
+
+  /** Switch to the ebook without touching playback. In the mini player the button also closes it again. */
+  const toggleEbook = () => {
+    if (!ebookFormat) return
+    if (!isReading) openEreader({ libraryItemId: streamLibraryItem.id, title: streamLibraryItem.media.metadata.title ?? '', ebookFormat })
+    else if (!isPlayerFullscreen) closeEreader()
+    setPlayerFullscreen(false)
+  }
 
   const { sleepTimerSet, remainingString } = sleepTimer
   const tooltipClass = isPlayerFullscreen ? PLAYER_TOOLBAR_TOOLTIP_CLASS : undefined
@@ -95,6 +116,19 @@ export default function PlayerSecondaryToolbar({ controls, className, onPlayback
             ariaLabel={t('LabelViewBookmarks')}
           >
             {bookmarks.length ? 'bookmarks' : 'bookmark_border'}
+          </IconBtn>
+        </Tooltip>
+      )}
+      {ebookFormat && (
+        <Tooltip text={t('ButtonRead')} position="top" className={tooltipClass}>
+          <IconBtn
+            size="custom"
+            borderless
+            className={mergeClasses('w-9 text-2xl sm:w-10', isReading && !isPlayerFullscreen && 'text-success', toolbarButtonClass)}
+            onClick={toggleEbook}
+            ariaLabel={t('ButtonRead')}
+          >
+            auto_stories
           </IconBtn>
         </Tooltip>
       )}

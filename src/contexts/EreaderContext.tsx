@@ -1,7 +1,9 @@
 'use client'
 
 import EreaderOverlay from '@/components/ereader/EreaderOverlay'
+import { useMediaContext } from '@/contexts/MediaContext'
 import { useUser } from '@/contexts/UserContext'
+import { useEbookCache } from '@/hooks/useEbookCache'
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 
 export interface OpenEreaderParams {
@@ -21,12 +23,14 @@ interface EreaderSession extends OpenEreaderParams {
 }
 
 interface EreaderContextType {
+  session: EreaderSession | null
   openEreader: (params: OpenEreaderParams) => void
   closeEreader: () => void
 }
 
 const EreaderContext = createContext<EreaderContextType | undefined>(undefined)
 
+/** Holds which ebook is open. It is outside MediaProvider so the player can open the reader; EreaderHost shows it. */
 export function EreaderProvider({ children }: { children: ReactNode }) {
   const { userMediaProgress } = useUser()
   const [session, setSession] = useState<EreaderSession | null>(null)
@@ -51,29 +55,36 @@ export function EreaderProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
+      session,
       openEreader,
       closeEreader
     }),
-    [openEreader, closeEreader]
+    [session, openEreader, closeEreader]
   )
 
+  return <EreaderContext.Provider value={value}>{children}</EreaderContext.Provider>
+}
+
+/** Shows the open ebook. Must be used within MediaProvider. */
+export function EreaderHost() {
+  const { session, closeEreader } = useEreader()
+  const { libraryItemIdStreaming } = useMediaContext()
+  const fetchEbook = useEbookCache(session?.libraryItemId ?? null, libraryItemIdStreaming)
+  if (!session) return null
+
   return (
-    <EreaderContext.Provider value={value}>
-      {children}
-      {session && (
-        <EreaderOverlay
-          isOpen
-          libraryItemId={session.libraryItemId}
-          title={session.title}
-          ebookFormat={session.ebookFormat}
-          fileId={session.fileId}
-          keepProgress={session.keepProgress !== false}
-          savedEbookLocation={session.savedEbookLocation}
-          savedEbookProgress={session.savedEbookProgress}
-          onClose={closeEreader}
-        />
-      )}
-    </EreaderContext.Provider>
+    <EreaderOverlay
+      isOpen
+      libraryItemId={session.libraryItemId}
+      title={session.title}
+      ebookFormat={session.ebookFormat}
+      fileId={session.fileId}
+      keepProgress={session.keepProgress !== false}
+      savedEbookLocation={session.savedEbookLocation}
+      savedEbookProgress={session.savedEbookProgress}
+      fetchEbook={fetchEbook}
+      onClose={closeEreader}
+    />
   )
 }
 

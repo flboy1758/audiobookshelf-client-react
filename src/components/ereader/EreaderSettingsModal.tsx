@@ -4,6 +4,7 @@ import Modal from '@/components/modals/Modal'
 import ModalOuterContent from '@/components/modals/ModalOuterContent'
 import RangeInput from '@/components/ui/RangeInput'
 import ToggleButtonGroup from '@/components/ui/ToggleButtonGroup'
+import ToggleSwitch from '@/components/ui/ToggleSwitch'
 import { useTypeSafeTranslations } from '@/hooks/useTypeSafeTranslations'
 import type { EreaderFont, EreaderSettings, EreaderSpread, EreaderTheme } from '@/lib/ereader/ereaderSettings'
 import { supportsReflowableSettings } from '@/lib/ereader/ereaderSettings'
@@ -13,11 +14,13 @@ interface EreaderSettingsModalProps {
   isOpen: boolean
   ebookFormat: string
   settings: EreaderSettings
+  /** The book has sync data that matches its audio, so its text can be highlighted */
+  isReadAlongAvailable: boolean
   onChange: (patch: Partial<EreaderSettings>) => void
   onClose: () => void
 }
 
-export default function EreaderSettingsModal({ isOpen, ebookFormat, settings, onChange, onClose }: EreaderSettingsModalProps) {
+export default function EreaderSettingsModal({ isOpen, ebookFormat, settings, isReadAlongAvailable, onChange, onClose }: EreaderSettingsModalProps) {
   const t = useTypeSafeTranslations()
   const showReflowableSettings = supportsReflowableSettings(ebookFormat)
 
@@ -67,6 +70,16 @@ export default function EreaderSettingsModal({ isOpen, ebookFormat, settings, on
             <SettingRow label={t('LabelFontBoldness')}>
               <RangeInput value={settings.textStroke} min={0} max={300} step={5} borderless onChange={(value) => onChange({ textStroke: value })} />
             </SettingRow>
+
+            {isReadAlongAvailable && (
+              <SettingRow label={t('LabelHighlightSpokenText')}>
+                <ToggleSwitch
+                  value={settings.readAlongHighlight}
+                  ariaLabel={t('LabelHighlightSpokenText')}
+                  onChange={(value) => onChange({ readAlongHighlight: value })}
+                />
+              </SettingRow>
+            )}
 
             <SettingRow label={t('LabelLayout')} className="mb-0">
               <ToggleButtonGroup items={spreadItems} value={settings.spread} onChange={(value) => onChange({ spread: value as EreaderSpread })} />

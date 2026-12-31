@@ -339,7 +339,7 @@ export async function proxyBackendStreamingDownload(
 
 /**
  * Proxy a backend response buffered in memory (cookie auth + token refresh).
- * Used for smaller assets like ebook previews and file thumbnails.
+ * Used for smaller assets like file thumbnails.
  */
 export async function proxyBackendBufferedResponse(
   request: NextRequest,

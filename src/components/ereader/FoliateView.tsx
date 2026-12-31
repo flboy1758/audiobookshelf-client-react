@@ -11,6 +11,7 @@ import {
   getComicPageInfo,
   type ComicPageInfo
 } from '@/lib/ereader/ereaderComicDownload'
+import { fetchEbook as fetchEbookDefault, type FetchEbook } from '@/lib/ereader/fetchEbook'
 import {
   blobToEbookFile,
   isComicFormat,
@@ -67,6 +68,10 @@ interface FoliateViewProps {
   onClose?: () => void
   onError?: () => void
   onLoading?: (loading: boolean) => void
+  /** Called with the view once the book is open at its starting position, and with null when it closes */
+  onViewReady?: (view: FoliateViewElement | null) => void
+  /** Replaces the plain download, e.g. to reuse a book that is already loaded */
+  fetchEbook?: FetchEbook
 }
 
 const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function FoliateView(
@@ -84,7 +89,9 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
     onTocReady,
     onClose,
     onError,
-    onLoading
+    onLoading,
+    onViewReady,
+    fetchEbook = fetchEbookDefault
   },
   ref
 ) {
@@ -100,6 +107,8 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
   const onCloseRef = useRef(onClose)
   const onErrorRef = useRef(onError)
   const onLoadingRef = useRef(onLoading)
+  const onViewReadyRef = useRef(onViewReady)
+  const fetchEbookRef = useRef(fetchEbook)
   const zoomCtrlRef = useRef(new FixedLayoutZoomController())
   const onZoomChangeRef = useRef(onZoomChange)
   const onComicPageChangeRef = useRef(onComicPageChange)
@@ -116,6 +125,8 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
   onCloseRef.current = onClose
   onErrorRef.current = onError
   onLoadingRef.current = onLoading
+  onViewReadyRef.current = onViewReady
+  fetchEbookRef.current = fetchEbook
   onZoomChangeRef.current = onZoomChange
   onComicPageChangeRef.current = onComicPageChange
 
@@ -385,15 +396,7 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
         removeDocumentKeydownListener = removeReaderKeydown
 
         const ebookUrl = withBasePath(fileId ? `/internal-api/items/${libraryItemId}/ebook/${fileId}` : `/internal-api/items/${libraryItemId}/ebook`)
-        const response = await fetch(ebookUrl, {
-          credentials: 'include',
-          headers: { Accept: 'application/json' }
-        })
-        if (!response.ok) {
-          throw new Error(`Failed to load ebook (${response.status})`)
-        }
-
-        const blob = await response.blob()
+        const blob = await fetchEbookRef.current(ebookUrl)
         if (cancelled) return
 
         if (isCbr) {
@@ -434,7 +437,9 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
           await view.init({ showTextStart: true })
         }
 
+        if (cancelled) return
         isReadyRef.current = true
+        onViewReadyRef.current?.(view)
       } catch (error) {
         console.error('Failed to initialize foliate reader', error)
         onErrorRef.current?.()
@@ -448,6 +453,7 @@ const FoliateView = forwardRef<FoliateViewHandle, FoliateViewProps>(function Fol
     return () => {
       cancelled = true
       isReadyRef.current = false
+      onViewReadyRef.current?.(null)
       clearLoading()
       removeRelocateListener?.()
       removeLoadListener?.()

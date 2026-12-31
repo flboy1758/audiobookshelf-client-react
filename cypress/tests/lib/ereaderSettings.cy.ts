@@ -30,4 +30,19 @@ describe('buildFoliateUserStyles', () => {
     expect(lineHeightDeclaration(stylesFor({ lineSpacing: 150, fontScale: 200 }))).to.equal('1.5 !important')
     expect(lineHeightDeclaration(stylesFor({ lineSpacing: 150, fontScale: 300 }))).to.equal('1.5 !important')
   })
+
+  it('draws the read along highlight as tall as the line so lines do not overlap', () => {
+    const css = stylesFor({ lineSpacing: 150 })
+    expect(css).to.include('.abs-read-along-active')
+    expect(css).to.include('calc(1.5em + 1px)')
+  })
+
+  it('makes the highlight stronger in light themes', () => {
+    expect(stylesFor({ theme: 'dark' })).to.include('rgba(255, 200, 60, 0.35)')
+    expect(stylesFor({ theme: 'light' })).to.include('rgba(255, 200, 60, 0.45)')
+  })
+
+  it('has no highlight when it is turned off', () => {
+    expect(stylesFor({ readAlongHighlight: false })).to.not.include('.abs-read-along-active')
+  })
 })

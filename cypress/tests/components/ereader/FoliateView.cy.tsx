@@ -142,6 +142,7 @@ function Harness({ onClose }: { onClose: () => void }) {
         isOpen={showSettings}
         ebookFormat="epub"
         settings={settings}
+        isReadAlongAvailable={false}
         onChange={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
         onClose={() => setShowSettings(false)}
       />
