@@ -22,6 +22,12 @@ export type ReadAlongTrack = Pick<AudioTrack, 'startOffset' | 'duration' | 'chap
 
 /** How far an embedded audio file may differ from the audio it is matched with, in seconds */
 const LENGTH_TOLERANCE = 1
+
+/** How much audio without text there may be at the end of the book, in seconds */
+const CLOSING_TOLERANCE = 10
+
+/** The names Storyteller v2 gives to pieces of audio: `<file number>-<chapter number>` */
+const PIECE_NAME = /^(\d{5})-(\d{5})$/
 /** Audio without text for longer than this is treated as an unsynced part of the book, not a pause */
 const UNSYNCED_GAP = 30
 
@@ -103,7 +109,7 @@ function getAudioFileOffset(href: string, lastClipEnd: number, tracks: ReadAlong
   const sameName = tracks.filter((track) => fileStem(track.metadata.filename) === stem)
   if (sameName.length === 1) return lastClipEnd <= sameName[0].duration + LENGTH_TOLERANCE ? sameName[0].startOffset : null
 
-  const piece = stem.match(/^(\d{5})-(\d{5})$/)
+  const piece = stem.match(PIECE_NAME)
   if (!piece) return null
   const track = tracks[Number(piece[1]) - 1]
   if (!track) return null
@@ -113,6 +119,40 @@ function getAudioFileOffset(href: string, lastClipEnd: number, tracks: ReadAlong
   if (!track.chapters?.length) return pieceIndex === 0 && isSameLength(lastClipEnd, track.duration) ? track.startOffset : null
   const chapter = track.chapters[pieceIndex]
   return chapter && isSameLength(lastClipEnd, chapter.end - chapter.start) ? track.startOffset + chapter.start : null
+}
+
+/**
+ * Where each embedded audio file starts in book time when the audio of the book was made from those files, e.g. an M4B made from
+ * the EPUB. Their names and numbers are lost, but they are all there in the same order and each one starts a chapter.
+ * Returns null unless the files and chapters line up from start to end.
+ */
+function getOffsetsInOrder(lastClipEnds: Map<string, number>, tracks: ReadAlongTrack[]): Map<string, number> | null {
+  const chapters = tracks.flatMap(({ startOffset, duration, chapters }) =>
+    chapters?.length
+      ? chapters.map(({ start, end }) => ({ start: startOffset + start, end: startOffset + end }))
+      : [{ start: startOffset, end: startOffset + duration }]
+  )
+
+  // The server plays numbered pieces in the order of their numbers, which is not always the order of the text
+  const files = [...lastClipEnds]
+  if (files.every(([href]) => PIECE_NAME.test(fileStem(href)))) files.sort(([a], [b]) => fileStem(a).localeCompare(fileStem(b)))
+
+  const offsets = new Map<string, number>()
+  let index = 0
+  for (const [href, lastClipEnd] of files) {
+    const start = chapters[index]?.start
+    if (start === undefined) return null
+    // A file can have several chapters
+    while (index < chapters.length && chapters[index].end - start < lastClipEnd - LENGTH_TOLERANCE) index++
+    if (!chapters[index]) return null
+    // Closing credits after the last text do not move any of the text
+    const isClosing = index === chapters.length - 1 && offsets.size > 0
+    const unspoken = chapters[index].end - start - lastClipEnd
+    if (Math.abs(unspoken) > LENGTH_TOLERANCE && !(isClosing && unspoken > 0 && unspoken <= CLOSING_TOLERANCE)) return null
+    offsets.set(href, start)
+    index++
+  }
+  return index === chapters.length ? offsets : null
 }
 
 export class ReadAlongTimeline {
@@ -178,19 +218,23 @@ export function buildReadAlongTimeline(clips: OverlayClip[], tracks: ReadAlongTr
   const lastClipEnds = new Map<string, number>()
   for (const clip of clips) lastClipEnds.set(clip.audioHref, Math.max(lastClipEnds.get(clip.audioHref) ?? 0, clip.end))
 
-  const offsets = new Map<string, number>()
+  let offsets: Map<string, number> | null = new Map<string, number>()
   for (const [href, lastClipEnd] of lastClipEnds) {
     const offset = getAudioFileOffset(href, lastClipEnd, tracks)
     if (offset === null) {
-      console.warn(`[ReadAlong] No matching audio for ${href} (${lastClipEnd}s)`)
-      return null
+      offsets = getOffsetsInOrder(lastClipEnds, tracks)
+      if (!offsets) {
+        console.warn(`[ReadAlong] No matching audio for ${href} (${lastClipEnd}s)`)
+        return null
+      }
+      break
     }
     offsets.set(href, offset)
   }
 
   return new ReadAlongTimeline(
     clips.map(({ audioHref, begin, end, sectionIndex, fragment }) => {
-      const offset = offsets.get(audioHref)!
+      const offset = offsets!.get(audioHref)!
       return { begin: offset + begin, end: offset + end, sectionIndex, fragment }
     })
   )

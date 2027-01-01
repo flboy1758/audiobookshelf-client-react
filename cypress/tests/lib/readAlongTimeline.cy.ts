@@ -78,6 +78,23 @@ describe('readAlongTimeline', () => {
     expect(timeline.clips[0].begin).to.equal(105)
   })
 
+  it('matches an M4B made from the EPUB, which has the pieces in order without their numbers', () => {
+    // The first text is matched with the last audio
+    const clips = [clip('Audio/00001-00005.mp4', 0, 50, 0), clip('Audio/00001-00002.mp4', 0, 99.5, 1), clip('Audio/00001-00003.mp4', 0, 200, 2)]
+    // The second piece has two chapters
+    const timeline = buildReadAlongTimeline(clips, [track('Book.m4b', 0, 350, [100, 80, 120, 50])])!
+    expect(timeline.clips.map(({ begin }) => begin)).to.deep.equal([0, 100, 300])
+
+    // A few seconds of closing credits
+    expect(buildReadAlongTimeline(clips, [track('Book.m4b', 0, 355, [100, 80, 120, 55])])!.clips.map(({ begin }) => begin)).to.deep.equal([0, 100, 300])
+    expect(buildReadAlongTimeline([clip('Audio/00001-00001.mp4', 0, 50, 0)], [track('Book.m4b', 0, 55, [55])])).to.equal(null)
+
+    // Another length, a chapter without text, and a missing chapter
+    expect(buildReadAlongTimeline(clips, [track('Book.m4b', 0, 360, [100, 80, 130, 50])])).to.equal(null)
+    expect(buildReadAlongTimeline(clips, [track('Book.m4b', 0, 380, [100, 80, 120, 50, 30])])).to.equal(null)
+    expect(buildReadAlongTimeline(clips, [track('Book.m4b', 0, 300, [100, 80, 120])])).to.equal(null)
+  })
+
   it('gives up when any audio does not match', () => {
     const tracks = [track('Book.m4b', 0, 127, [27, 100])]
     expect(buildReadAlongTimeline([clip('Audio/00001-00002.mp4', 0, 80, 0)], tracks)).to.equal(null)
